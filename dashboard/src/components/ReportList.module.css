@@ -88,29 +88,6 @@
   color: var(--color-ink-secondary);
 }
 
-.inlineSelect {
-  appearance: none;
-  min-height: 32px;
-  padding: 2px;
-  border: none;
-  border-bottom: 1px dashed var(--color-line-strong);
-  border-radius: 0;
-  background: transparent;
-  color: var(--color-ink);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.inlineSelect:hover {
-  border-bottom-color: var(--color-ink);
-}
-
-.inlineSelect option {
-  background: var(--color-surface);
-  color: var(--color-ink);
-}
-
 .order {
   color: var(--color-ink-muted);
 }
@@ -153,6 +130,30 @@
 
 .searchInput::placeholder {
   color: var(--color-ink-muted);
+}
+
+/* The browser's own clear cross does not match the look; clearSearch takes its place. */
+.searchInput::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.clearSearch {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+.clearSearch:hover {
+  background: var(--color-muted);
+  color: var(--color-ink);
 }
 
 .shortcut {
