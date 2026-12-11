@@ -38,6 +38,8 @@
 }
 
 .brandScope {
+  /* "SDU /" reads as part of the name, so it sits closer to it than the mark does. */
+  margin-right: -4px;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--color-ink-muted);
@@ -150,5 +152,11 @@
 
   .user {
     gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .brandScope {
+    display: none;
   }
 }
