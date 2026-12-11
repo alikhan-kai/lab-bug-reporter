@@ -12,7 +12,7 @@ export const DashboardSkeleton: React.FC = () => (
   <div aria-busy="true" aria-label="Loading">
     <header className={navbar.header}>
       <div className={navbar.inner}>
-        <Bone width={150} height={22} radius={6} />
+        <Bone width={220} height={24} radius={6} />
         <Bone width={70} height={14} />
         <div className={navbar.user}>
           <Bone width={70} height={28} radius={6} />

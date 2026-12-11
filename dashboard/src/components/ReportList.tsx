@@ -1,12 +1,14 @@
-import { ArrowLeft, ArrowRight, Image, Search, SquareTerminal, Unplug, Video } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Image, Search, SquareTerminal, Unplug, Video, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { REPORT_PAGE_SIZE } from '../api/client';
 import type { ReportFilters, ReportStatus, ReportStatusCounts, ReportSummary, ReportType } from '../api/types';
 import { useCurrentUser } from '../auth/AuthProvider';
-import type { ReportListState } from '../hooks/useReportList';
+import { useLoadingPlaceholder } from '../hooks/useLoadingPlaceholder';
+import { pageOf, type ReportListState } from '../hooks/useReportList';
 import { reportHref } from '../hooks/useReportRoute';
 import { groupReports, type ReportGroup } from '../report/groups';
 import styles from './ReportList.module.css';
+import { Select } from './Select';
 import { Bone } from './Skeleton';
 import { STATUS_LABELS, StatusGlyph, TYPE_LABELS } from './StatusBadge';
 import ui from './ui.module.css';
@@ -31,36 +33,46 @@ interface ReportListProps {
   onSelectReport: (reportId: string) => void;
 }
 
-/** The reports as a quiet log: status counts that filter, a one-line filter sentence, then the reports by day. */
-export const ReportList: React.FC<ReportListProps> = ({ state, counts, filters, onFiltersChange, onPageChange, onRetry, onSelectReport }) => (
-  <div className={ui.page}>
-    <div className={styles.heading}>
-      <h1 className={ui.pageTitle}>Reports</h1>
-      <span className={styles.tagline}>what people ran into on the lab's sites</span>
-    </div>
+/**
+ * The reports as a quiet log: status counts that filter, a one-line filter sentence, then the reports by day.
+ * While a new filter loads, the reports already on screen stay; the skeleton replaces them only for a slow load.
+ */
+export const ReportList: React.FC<ReportListProps> = ({ state, counts, filters, onFiltersChange, onPageChange, onRetry, onSelectReport }) => {
+  const isLoading = state.status === 'loading';
+  const isSkeletonVisible = useLoadingPlaceholder(isLoading);
+  const page = pageOf(state);
 
-    <StatusSwitch counts={counts} selected={filters.statuses} onChange={(statuses) => onFiltersChange({ ...filters, statuses })} />
-    <FilterSentence filters={filters} onFiltersChange={onFiltersChange} />
-
-    {state.status === 'loading' && <SkeletonGroup />}
-    {state.status === 'error' && (
-      <div role="alert" className={ui.errorMessage}>
-        <p className={styles.errorText}>{state.message}</p>
-        <button type="button" className={ui.button} onClick={onRetry}>Try again</button>
+  return (
+    <div className={ui.page}>
+      <div className={styles.heading}>
+        <h1 className={ui.pageTitle}>Reports</h1>
+        <span className={styles.tagline}>what people ran into on the lab's sites</span>
       </div>
-    )}
-    {state.status === 'ready' && state.page.content.length === 0 && (
-      <p className={ui.message}>No reports match these filters</p>
-    )}
-    {state.status === 'ready' && groupReports(state.page.content).map((group) => (
-      <ReportDay key={group.key} group={group} onSelectReport={onSelectReport} />
-    ))}
 
-    {state.status === 'ready' && state.page.totalElements > 0 && (
-      <Pager page={state.page.page} totalPages={state.page.totalPages} totalElements={state.page.totalElements} onPageChange={onPageChange} />
-    )}
-  </div>
-);
+      <StatusSwitch counts={counts} selected={filters.statuses} onChange={(statuses) => onFiltersChange({ ...filters, statuses })} />
+      <FilterSentence filters={filters} onFiltersChange={onFiltersChange} />
+
+      {isSkeletonVisible && <SkeletonGroup />}
+      {!isSkeletonVisible && state.status === 'error' && (
+        <div role="alert" className={ui.errorMessage}>
+          <p className={styles.errorText}>{state.message}</p>
+          <button type="button" className={ui.button} onClick={onRetry}>Try again</button>
+        </div>
+      )}
+      {!isSkeletonVisible && page && (
+        <div aria-busy={isLoading}>
+          {page.content.length === 0 && <p className={ui.message}>No reports match these filters</p>}
+          {groupReports(page.content).map((group) => (
+            <ReportDay key={group.key} group={group} onSelectReport={onSelectReport} />
+          ))}
+          {page.totalElements > 0 && (
+            <Pager page={page.page} totalPages={page.totalPages} totalElements={page.totalElements} onPageChange={onPageChange} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface StatusSwitchProps {
   counts: ReportStatusCounts | null;
@@ -153,29 +165,27 @@ const FilterSentence: React.FC<FilterSentenceProps> = ({ filters, onFiltersChang
     <div className={styles.filterBar}>
       <p className={styles.sentence}>
         Showing
-        <label htmlFor="filter-type" className={ui.visuallyHidden}>Type</label>
-        <select
-          id="filter-type"
-          className={styles.inlineSelect}
+        <Select
+          label="Type"
           value={filters.types[0] ?? ''}
-          onChange={(event) => onFiltersChange({ ...filters, types: event.target.value ? [event.target.value as ReportType] : [] })}
-        >
-          <option value="">every type</option>
-          {TYPE_OPTIONS.map((type) => <option key={type} value={type}>{TYPE_FILTER_LABELS[type]}</option>)}
-        </select>
+          options={[
+            { value: '', label: 'every type' },
+            ...TYPE_OPTIONS.map((type) => ({ value: type, label: TYPE_FILTER_LABELS[type] })),
+          ]}
+          onChange={(value) => onFiltersChange({ ...filters, types: value ? [value as ReportType] : [] })}
+        />
         {user.projects.length > 1 && (
           <>
             from
-            <label htmlFor="filter-project" className={ui.visuallyHidden}>Project</label>
-            <select
-              id="filter-project"
-              className={styles.inlineSelect}
+            <Select
+              label="Project"
               value={filters.projects[0] ?? ''}
-              onChange={(event) => onFiltersChange({ ...filters, projects: event.target.value ? [event.target.value] : [] })}
-            >
-              <option value="">all projects</option>
-              {user.projects.map((project) => <option key={project.slug} value={project.slug}>{project.name}</option>)}
-            </select>
+              options={[
+                { value: '', label: 'all projects' },
+                ...user.projects.map((project) => ({ value: project.slug, label: project.name })),
+              ]}
+              onChange={(value) => onFiltersChange({ ...filters, projects: value ? [value] : [] })}
+            />
           </>
         )}
         <span className={styles.order}>· {order}</span>
@@ -193,7 +203,21 @@ const FilterSentence: React.FC<FilterSentenceProps> = ({ filters, onFiltersChang
           value={searchText}
           onChange={(event) => setSearchText(event.target.value)}
         />
-        <kbd className={styles.shortcut} aria-hidden="true">/</kbd>
+        {searchText ? (
+          <button
+            type="button"
+            className={styles.clearSearch}
+            aria-label="Clear the search"
+            onClick={() => {
+              setSearchText('');
+              searchRef.current?.focus();
+            }}
+          >
+            <X size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        ) : (
+          <kbd className={styles.shortcut} aria-hidden="true">/</kbd>
+        )}
       </div>
     </div>
   );
