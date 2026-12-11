@@ -3,8 +3,9 @@ import { api } from '../api/client';
 import type { ReportFilters, ReportStatusCounts } from '../api/types';
 
 /**
- * How many reports have each status under the project, type and search filters. While the counts load or when they
- * fail, it is null: the status switch still works, only without its numbers.
+ * How many reports have each status under the project, type and search filters. Before the first counts arrive or
+ * when they fail, it is null: the status switch still works, only without its numbers. While new counts load, the
+ * old ones stay, so a fast answer does not blink the numbers into placeholders.
  */
 export function useStatusCounts(filters: ReportFilters): { counts: ReportStatusCounts | null; reload: () => void } {
   const [counts, setCounts] = useState<ReportStatusCounts | null>(null);
@@ -15,12 +16,15 @@ export function useStatusCounts(filters: ReportFilters): { counts: ReportStatusC
 
   useEffect(() => {
     let isCancelled = false;
-    setCounts(null);
     api.fetchStatusCounts({ projects, types, query, statuses: [] })
       .then((loadedCounts) => {
         if (!isCancelled) setCounts(loadedCounts);
       })
-      .catch((error: unknown) => console.error('Cannot load the status counts', error));
+      .catch((error: unknown) => {
+        console.error('Cannot load the status counts', error);
+        // Old numbers would no longer match the filters.
+        if (!isCancelled) setCounts(null);
+      });
     return () => {
       isCancelled = true;
     };

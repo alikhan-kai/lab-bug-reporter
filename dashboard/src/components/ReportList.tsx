@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { REPORT_PAGE_SIZE } from '../api/client';
 import type { ReportFilters, ReportStatus, ReportStatusCounts, ReportSummary, ReportType } from '../api/types';
 import { useCurrentUser } from '../auth/AuthProvider';
-import type { ReportListState } from '../hooks/useReportList';
+import { useLoadingPlaceholder } from '../hooks/useLoadingPlaceholder';
+import { pageOf, type ReportListState } from '../hooks/useReportList';
 import { reportHref } from '../hooks/useReportRoute';
 import { groupReports, type ReportGroup } from '../report/groups';
 import styles from './ReportList.module.css';
@@ -31,36 +32,46 @@ interface ReportListProps {
   onSelectReport: (reportId: string) => void;
 }
 
-/** The reports as a quiet log: status counts that filter, a one-line filter sentence, then the reports by day. */
-export const ReportList: React.FC<ReportListProps> = ({ state, counts, filters, onFiltersChange, onPageChange, onRetry, onSelectReport }) => (
-  <div className={ui.page}>
-    <div className={styles.heading}>
-      <h1 className={ui.pageTitle}>Reports</h1>
-      <span className={styles.tagline}>what people ran into on the lab's sites</span>
-    </div>
+/**
+ * The reports as a quiet log: status counts that filter, a one-line filter sentence, then the reports by day.
+ * While a new filter loads, the reports already on screen stay; the skeleton replaces them only for a slow load.
+ */
+export const ReportList: React.FC<ReportListProps> = ({ state, counts, filters, onFiltersChange, onPageChange, onRetry, onSelectReport }) => {
+  const isLoading = state.status === 'loading';
+  const isSkeletonVisible = useLoadingPlaceholder(isLoading);
+  const page = pageOf(state);
 
-    <StatusSwitch counts={counts} selected={filters.statuses} onChange={(statuses) => onFiltersChange({ ...filters, statuses })} />
-    <FilterSentence filters={filters} onFiltersChange={onFiltersChange} />
-
-    {state.status === 'loading' && <SkeletonGroup />}
-    {state.status === 'error' && (
-      <div role="alert" className={ui.errorMessage}>
-        <p className={styles.errorText}>{state.message}</p>
-        <button type="button" className={ui.button} onClick={onRetry}>Try again</button>
+  return (
+    <div className={ui.page}>
+      <div className={styles.heading}>
+        <h1 className={ui.pageTitle}>Reports</h1>
+        <span className={styles.tagline}>what people ran into on the lab's sites</span>
       </div>
-    )}
-    {state.status === 'ready' && state.page.content.length === 0 && (
-      <p className={ui.message}>No reports match these filters</p>
-    )}
-    {state.status === 'ready' && groupReports(state.page.content).map((group) => (
-      <ReportDay key={group.key} group={group} onSelectReport={onSelectReport} />
-    ))}
 
-    {state.status === 'ready' && state.page.totalElements > 0 && (
-      <Pager page={state.page.page} totalPages={state.page.totalPages} totalElements={state.page.totalElements} onPageChange={onPageChange} />
-    )}
-  </div>
-);
+      <StatusSwitch counts={counts} selected={filters.statuses} onChange={(statuses) => onFiltersChange({ ...filters, statuses })} />
+      <FilterSentence filters={filters} onFiltersChange={onFiltersChange} />
+
+      {isSkeletonVisible && <SkeletonGroup />}
+      {!isSkeletonVisible && state.status === 'error' && (
+        <div role="alert" className={ui.errorMessage}>
+          <p className={styles.errorText}>{state.message}</p>
+          <button type="button" className={ui.button} onClick={onRetry}>Try again</button>
+        </div>
+      )}
+      {!isSkeletonVisible && page && (
+        <div aria-busy={isLoading}>
+          {page.content.length === 0 && <p className={ui.message}>No reports match these filters</p>}
+          {groupReports(page.content).map((group) => (
+            <ReportDay key={group.key} group={group} onSelectReport={onSelectReport} />
+          ))}
+          {page.totalElements > 0 && (
+            <Pager page={page.page} totalPages={page.totalPages} totalElements={page.totalElements} onPageChange={onPageChange} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface StatusSwitchProps {
   counts: ReportStatusCounts | null;
